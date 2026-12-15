@@ -14,9 +14,9 @@ Dibuat untuk Fullstack Developer Skill Test (NestJS, MySQL, React.js).
 | **Backend**: terhubung ke database | Seluruh koneksi (host, port, user, password, nama database) diatur lewat variabel lingkungan. Diuji pada **MySQL 8** (lihat [batasan](#keputusan-desain-dan-batasan)) |
 | **Backend**: API dengan konsep microservices | Dua service NestJS terpisah, masing-masing dengan database sendiri, tanpa foreign key lintas database, token dipakai bersama |
 | **Backend**: create, read, update, delete lewat API | CRUD penuh pada akun karyawan (`/akun`). Absensi hanya create dan read, sesuai brief (admin **view only**) |
-| **Frontend**: halaman dengan framework JavaScript | React + TypeScript: Login, Absen dan Riwayat, Data Karyawan, Monitoring Absensi |
+| **Frontend**: halaman dengan framework JavaScript | React + TypeScript: Login, Absen, Riwayat Absensi, Data Karyawan, Monitoring Absensi. Tampilan responsif: di HP menu utama berupa bottom navigation |
 | **Frontend**: memanggil API ke/dari backend | Memanggil dua service dengan token JWT, penanganan error dan sesi habis |
-| **Frontend**: custom component | `Button`, `Input`, `Select`, `Modal`, `Badge`, `Alert`, `Pagination`, `DataTable`, `PhotoUpload`, `AuthImage` (di `frontend/src/components/`) |
+| **Frontend**: custom component | `Button`, `Input` (dengan tombol lihat kata sandi), `Select`, `Modal`, `Badge`, `Alert`, `Pagination`, `DataTable`, `PhotoUpload`, `CameraCapture` (kamera langsung di halaman), `UserMenu`, `FotoModal`, `AuthImage` (di `frontend/src/components/`) |
 
 ## Arsitektur
 
@@ -161,8 +161,8 @@ di `.env` (nilai di tabel adalah nilai bawaan `.env.example`). Akun karyawan dib
 
 1. Login sebagai **Admin HRD**, buka **Data Karyawan**, lalu klik **+ Tambah Karyawan**.
 2. Keluar, lalu login sebagai karyawan yang baru dibuat.
-3. Di menu **Absen & Riwayat**, ambil foto lewat kamera atau pilih dari file, isi catatan (opsional), lalu klik **Absen Sekarang**.
-4. Pada halaman yang sama, bagian **Riwayat Absensi Saya** menampilkan absensi sendiri, termasuk foto buktinya.
+3. Di menu **Absen**, ambil foto lewat kamera atau pilih dari file, isi catatan (opsional), lalu klik **Absen Sekarang**.
+4. Buka menu **Riwayat Absensi** untuk melihat absensi sendiri (bisa difilter berdasarkan tanggal), termasuk foto buktinya.
 5. Login lagi sebagai admin, buka **Monitoring Absensi**, lalu filter berdasarkan tanggal, karyawan, atau status.
 
 ## Aturan bisnis
@@ -233,6 +233,16 @@ Kode status yang umum: `400` (validasi), `401` (belum login atau token tidak val
 | `created_at` | DATETIME | |
 
 Unique constraint: `uq_akun_tanggal (id_akun, tgl_absensi)`.
+
+## Keputusan desain dan batasan
+
+- **Diuji pada MySQL 8.** Koneksi database diatur lewat variabel lingkungan dan memakai TypeORM, sehingga secara prinsip dapat dialihkan ke database lain dengan mengganti driver dan konfigurasi. Hal itu belum diuji.
+- **Tidak ada foreign key antar database.** `absen_kehadiran.id_akun` hanya referensi logis, karena tabel `akun` berada di database lain. Ini konsekuensi pemisahan microservices.
+- **Attendance Service tidak mengecek status akun.** Auth Service memeriksa `is_active` ke database di setiap request, sedangkan Attendance Service hanya memverifikasi tanda tangan token. Karyawan yang dinonaktifkan tidak bisa login lagi, tetapi token yang sudah terbit tetap berlaku di Attendance Service sampai kedaluwarsa (`JWT_EXPIRES_IN_SECONDS`, default 8 jam).
+- **`DB_SYNC=true` hanya untuk development.** Untuk produksi, ganti dengan migrasi dan set `DB_SYNC=false`.
+- **Foto disimpan di disk** (`UPLOAD_DIR`), bukan di database. Pada Docker, folder itu berada di volume `uploads_data` sehingga foto tidak hilang saat container dibuat ulang.
+- **Sesi frontend disimpan di `localStorage`.** Saat server membalas `401`, aplikasi otomatis keluar dan kembali ke halaman login.
+- **Kamera di halaman memerlukan HTTPS atau `localhost`.** Tombol "Ambil dari kamera" memakai `getUserMedia`, yang hanya tersedia pada koneksi aman. Pada alamat lain (misalnya HP yang membuka aplikasi lewat IP jaringan lokal dengan `http://`), tombol itu otomatis membuka kamera bawaan perangkat lewat input file.
 
 ## Pengujian
 
