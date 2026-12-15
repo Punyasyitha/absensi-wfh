@@ -1,4 +1,7 @@
-# Hari 1: hanya database. Service ditambahkan ke file ini pada hari berikutnya.
+# Menjalankan seluruh aplikasi:  docker compose up --build
+# Prasyarat: salin .env.example menjadi .env lalu isi nilainya.
+name: absensi-wfh
+
 services:
   mysql:
     image: mysql:8.0
@@ -7,15 +10,82 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
     ports:
-      - "3307:3306"   # port host 3307 agar tidak bentrok dengan MySQL/XAMPP lokal
+      - "3307:3306" # port host 3307 agar tidak bentrok dengan MySQL/XAMPP lokal
     volumes:
       - mysql_data:/var/lib/mysql
       - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-root}"]
-      interval: 10s
+      # 127.0.0.1 (TCP) sengaja dipakai agar baru "sehat" setelah server MySQL yang asli aktif,
+      # bukan server sementara saat inisialisasi.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 30s
+
+  auth-service:
+    build: ./services/auth-service
+    container_name: absensi-auth
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PORT: 3001
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      DB_NAME: auth_db
+      DB_SYNC: "true" # tabel dibuat otomatis (cukup untuk demo/pengembangan)
+      JWT_SECRET: ${JWT_SECRET:?isi JWT_SECRET di file .env}
+      JWT_EXPIRES_IN_SECONDS: 28800
+      ADMIN_NAME: ${ADMIN_NAME:-Admin HRD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@perusahaan.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?isi ADMIN_PASSWORD di file .env}
+    ports:
+      - "3001:3001"
+
+  attendance-service:
+    build: ./services/attendance-service
+    container_name: absensi-attendance
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PORT: 3002
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      DB_NAME: attendance_db
+      DB_SYNC: "true"
+      JWT_SECRET: ${JWT_SECRET:?isi JWT_SECRET di file .env} # harus sama dengan auth-service
+      UPLOAD_DIR: /app/uploads
+      MAX_UPLOAD_MB: 2
+      LATE_AFTER: ${LATE_AFTER:-09:00}
+      TIMEZONE: Asia/Jakarta
+    volumes:
+      - uploads_data:/app/uploads
+    ports:
+      - "3002:3002"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Alamat ini dipanggil oleh browser (bukan oleh container), jadi memakai localhost + port host
+        VITE_AUTH_URL: http://localhost:3001
+        VITE_ATTENDANCE_URL: http://localhost:3002
+    container_name: absensi-frontend
+    restart: unless-stopped
+    depends_on:
+      - auth-service
+      - attendance-service
+    ports:
+      - "5173:80"
 
 volumes:
   mysql_data:
+  uploads_data:
