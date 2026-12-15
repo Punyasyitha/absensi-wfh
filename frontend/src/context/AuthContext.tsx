@@ -43,9 +43,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
   }, []);
 
-  useEffect(() => {
-    configureApi({ getToken: () => sessionRef.current?.token ?? null, onUnauthorized: logout });
-  }, [logout]);
+  configureApi({
+   getToken: () => sessionRef.current?.token ?? null,
+   onUnauthorized: logout,
+  });
 
   const login = useCallback(async (email: string, password: string) => {
     const res = await authApi.login(email, password);
